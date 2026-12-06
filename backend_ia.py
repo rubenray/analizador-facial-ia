@@ -1,5 +1,6 @@
 from datetime import datetime
 import os
+import urllib.request
 import tempfile
 import cv2
 from fpdf import FPDF
@@ -9,16 +10,33 @@ import numpy as np
 from PIL import Image, ImageDraw
 from pydantic import BaseModel, Field
 
+##
+def obtener_ruta_cascade() -> str:
+    # 1. Intentar ruta nativa de OpenCV si existe
+    if hasattr(cv2, "data") and hasattr(cv2.data, "haarcascades"):
+        ruta_nativa = os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_default.xml")
+        if os.path.exists(ruta_nativa):
+            return ruta_nativa
+
+    # 2. Respaldo: descargar el XML oficial si no está en el entorno
+    ruta_local = "haarcascade_frontalface_default.xml"
+    if not os.path.exists(ruta_local):
+        url = "https://githubusercontent.com"
+        urllib.request.urlretrieve(url, ruta_local)
+    return ruta_local
 
 def validar_imagen_opencv(pil_image: Image.Image) -> tuple[bool, str]:
     img_rgb = np.array(pil_image.convert("RGB"))
     gray = cv2.cvtColor(cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR), cv2.COLOR_BGR2GRAY)
-    face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    
+    face_cascade = cv2.CascadeClassifier(obtener_ruta_cascade())
     faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(100, 100))
+    
     if len(faces) == 0:
         return False, "No se detectó un rostro frontal claro. Acércate y mira de frente."
     if len(faces) > 1:
         return False, "Se detectó más de un rostro. Asegúrate de salir solo tú en la foto."
+        
     x, y, w, h = faces[0]
     rostro_gray = gray[y : y + h, x : x + w]
     brillo = np.mean(rostro_gray)
@@ -28,7 +46,16 @@ def validar_imagen_opencv(pil_image: Image.Image) -> tuple[bool, str]:
         return False, f"Imagen sobreexpuesta ({brillo:.0f}/255). Evita luz directa fuerte."
     if cv2.Laplacian(rostro_gray, cv2.CV_64F).var() < 35:
         return False, "La foto salió borrosa o movida. Mantén firme la cámara."
+        
     return True, "Calidad de imagen óptima para análisis."
+
+
+
+
+
+
+######
+
 
 
 class HallazgoVisual(BaseModel):
