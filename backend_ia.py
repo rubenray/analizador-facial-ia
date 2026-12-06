@@ -85,39 +85,60 @@ def anotar_imagen_hallazgos(imagen: Image.Image, hallazgos: list[HallazgoVisual]
     return img_anotada
 
 
+
+
+
+####
+from google.genai.errors import APIError
+import streamlit as st
+
 def ejecutar_agentes(api_key: str, imagen: Image.Image, nombre: str, edad: int, contras: list[str]):
-    client = genai.Client(api_key=api_key)
+    # Limpiar posibles espacios accidentales en la clave
+    client = genai.Client(api_key=api_key.strip())
     modelo = "gemini-3.5-flash-lite"
 
-    p1 = (
-        "Especialista en cosmiatría. Evalúa textura, poros dilatados, brillo sebáceo, manchas, rojeces, "
-        "cicatrices, líneas de expresión y flacidez. Devuelve 'box_2d' [ymin, xmin, ymax, xmax] de 0 a 1000. En español."
-    )
-    r1 = client.models.generate_content(
-        model=modelo,
-        contents=[imagen, p1],
-        config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=DiagnosticoVisual, temperature=0.2),
-    )
-    diag = DiagnosticoVisual.model_validate_json(r1.text)
+    # Redimensionar copia para evitar payload pesado (mantiene proporciones para box_2d)
+    img_envio = imagen.convert("RGB").copy()
+    img_envio.thumbnail((1024, 1024))
 
-    catalogo = "HydraFacial, Plasma Rico en Plaquetas (PRP), Hollywood Peel, Dermapen, Luz Pulsada Intensa (IPL), Radiofrecuencia Facial, Radiofrecuencia Fraccionada, Ultrasonido Facial"
-    p2 = (
-        f"Médico estético. Paciente {edad} años. Contraindicaciones: {', '.join(contras) or 'Ninguna'}. "
-        f"Diagnóstico: {diag.model_dump_json()}. Elige EXCLUSIVAMENTE de: {catalogo}. "
-        "Si hay embarazo/marcapasos evita Radiofrecuencia y Ultrasonido HIFU. Si hay piel irritada/isotretinoína prioriza HydraFacial."
-    )
-    r2 = client.models.generate_content(
-        model=modelo,
-        contents=p2,
-        config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=PlanTratamiento, temperature=0.3),
-    )
-    plan = PlanTratamiento.model_validate_json(r2.text)
+    try:
+        p1 = (
+            "Especialista en cosmiatría. Evalúa textura, poros dilatados, brillo sebáceo, manchas, rojeces, "
+            "cicatrices, líneas de expresión y flacidez. Devuelve 'box_2d' [ymin, xmin, ymax, xmax] de 0 a 1000. En español."
+        )
+        r1 = client.models.generate_content(
+            model=modelo,
+            contents=[img_envio, p1],
+            config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=DiagnosticoVisual, temperature=0.2),
+        )
+        diag = DiagnosticoVisual.model_validate_json(r1.text)
 
-    p3 = f"Redacta informe estético empático y claro en español para {nombre}. Diagnóstico: {diag.model_dump_json()}. Plan: {plan.model_dump_json()}."
-    r3 = client.models.generate_content(
-        model=modelo,
-        contents=p3,
-        config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=ReporteRedaccion, temperature=0.4),
-    )
-    red = ReporteRedaccion.model_validate_json(r3.text)
-    return diag, plan, red
+        catalogo = "HydraFacial, Plasma Rico en Plaquetas (PRP), Hollywood Peel, Dermapen, Luz Pulsada Intensa (IPL), Radiofrecuencia Facial, Radiofrecuencia Fraccionada, Ultrasonido Facial"
+        p2 = (
+            f"Médico estético. Paciente {edad} años. Contraindicaciones: {', '.join(contras) or 'Ninguna'}. "
+            f"Diagnóstico: {diag.model_dump_json()}. Elige EXCLUSIVAMENTE de: {catalogo}. "
+            "Si hay embarazo/marcapasos evita Radiofrecuencia y Ultrasonido HIFU. Si hay piel irritada/isotretinoína prioriza HydraFacial."
+        )
+        r2 = client.models.generate_content(
+            model=modelo,
+            contents=p2,
+            config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=PlanTratamiento, temperature=0.3),
+        )
+        plan = PlanTratamiento.model_validate_json(r2.text)
+
+        p3 = f"Redacta informe estético empático y claro en español para {nombre}. Diagnóstico: {diag.model_dump_json()}. Plan: {plan.model_dump_json()}."
+        r3 = client.models.generate_content(
+            model=modelo,
+            contents=p3,
+            config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=ReporteRedaccion, temperature=0.4),
+        )
+        red = ReporteRedaccion.model_validate_json(r3.text)
+        return diag, plan, red
+
+    except APIError as e:
+        st.error(f"Detalle de Google Gemini API ({e.code}): {e.message}")
+        st.stop()
+
+####
+
+
