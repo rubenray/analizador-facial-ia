@@ -4,7 +4,7 @@
 # CONFIGURACIÓN DE MARCA (EDITA AQUÍ)
 # ==========================================
 RUTA_LOGO = "logo.png"  # Guarda tu imagen en la misma carpeta del proyecto
-TITULO_EMPRESA = "NOMBRE DE TU CLINICA O EMPRESA"
+TITULO_EMPRESA = "Mio TEMPO Dra. Laura Raygosa"
 SUBTITULO_EMPRESA = "Especialistas en Medicina Estetica y Cuidado Facial"
 TEXTO_ADICIONAL = (
     "Aqui puedes escribir tus datos de contacto, direccion, horarios, "
